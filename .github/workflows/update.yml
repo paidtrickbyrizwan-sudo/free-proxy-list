@@ -1,0 +1,43 @@
+name: Update proxy lists
+
+on:
+  schedule:
+    - cron: "30 2 * * *"   # daily, after the ZeeProxy test run finishes (adjust if the test schedule changes)
+  workflow_dispatch:         # allows a manual run from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download lists from the ZeeProxy API
+        run: |
+          set -e
+          mkdir -p proxies
+          API="https://zeeproxy.com/api/proxies.php"
+          curl -fsS "$API?format=txt"                    -o proxies/all.txt
+          curl -fsS "$API?protocol=http&format=txt"      -o proxies/http.txt
+          curl -fsS "$API?protocol=https&format=txt"     -o proxies/https.txt
+          curl -fsS "$API?protocol=socks4&format=txt"    -o proxies/socks4.txt
+          curl -fsS "$API?protocol=socks5&format=txt"    -o proxies/socks5.txt
+          curl -fsS "$API?anonymity=elite&format=txt"    -o proxies/elite.txt
+          curl -fsS "$API?format=json"                   -o proxies/all.json
+          curl -fsS "$API?format=csv"                    -o proxies/all.csv
+          # Never commit an empty list (e.g. if the API was briefly unavailable)
+          test -s proxies/all.txt
+
+      - name: Commit if changed
+        run: |
+          git config user.name  "zeeproxy-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add proxies
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update proxy lists $(date -u +'%Y-%m-%d %H:%M UTC')"
+            git push
+          fi
